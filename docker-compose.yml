@@ -1,0 +1,148 @@
+services:
+
+  user-service:
+    build:
+      context: ../user-service
+    environment:
+      PORT: 8000
+      DATABASE_URL: postgres://postgres:postgres@user-db:5432/rbac_app
+      JWT_SECRET: supersecretkey
+      JWT_REFRESH_SECRET: your_super_secret_refresh_key
+      REDIS_URL: redis://redis:6379
+      ACCESS_TOKEN_EXPIRES: 15m
+      REFRESH_TOKEN_EXPIRES: 7d
+    depends_on:
+      user-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  user-db:
+    image: postgres:16-alpine
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rbac_app
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  url-service-1:
+    build:
+      context: ../url-service
+    environment:
+      PORT: 4001
+      DATABASE_URL: postgres://postgres:postgres@url-db:5432/url
+      JWT_SECRET: supersecretkey
+      BASE_URL: http://localhost
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: "1"
+    depends_on:
+      url-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  url-service-2:
+    build:
+      context: ../url-service
+    environment:
+      PORT: 4001
+      DATABASE_URL: postgres://postgres:postgres@url-db:5432/url
+      JWT_SECRET: supersecretkey
+      BASE_URL: http://localhost
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: "2"
+    depends_on:
+      url-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  url-service-3:
+    build:
+      context: ../url-service
+    environment:
+      PORT: 4001
+      DATABASE_URL: postgres://postgres:postgres@url-db:5432/url
+      JWT_SECRET: supersecretkey
+      BASE_URL: http://localhost
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: "3"
+    depends_on:
+      url-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  url-db:
+    image: postgres:16-alpine
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: url
+    volumes:
+      - url-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - user-service
+      - url-service-1
+      - url-service-2
+      - url-service-3
+    networks:
+      - app-network
+
+volumes:
+  user-db-data:
+  url-db-data:
+  redis-data:
+
+networks:
+  app-network:
+    driver: bridge
